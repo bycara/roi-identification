@@ -1,0 +1,2 @@
+images,image size,cells / image (mean),nuclei / image (mean),median cell box (px),median nucleus box (px)
+20,1024x768,5.95,6.05,"[133.6, 129.8]","[40.7, 38.9]"

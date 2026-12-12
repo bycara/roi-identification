@@ -1,0 +1,10 @@
+numpy
+pandas
+matplotlib
+opencv-python-headless
+scikit-image
+requests
+pycocotools
+torch
+torchvision
+ultralytics
