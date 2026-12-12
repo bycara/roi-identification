@@ -1,0 +1,17 @@
+{
+ "preprocessing": "bilateral+clahe",
+ "nucleus_channel": "gray",
+ "nucleus_threshold": "otsu",
+ "adaptive_block": 51,
+ "adaptive_c": 5,
+ "smooth_sigma": 1.0,
+ "open_radius": 3,
+ "min_nucleus_area": 60,
+ "max_nucleus_area": 3000,
+ "min_solidity": 0.8,
+ "split_touching": true,
+ "min_peak_distance": 10,
+ "cell_threshold": "triangle",
+ "min_cell_area": 300,
+ "cell_close_radius": 5
+}

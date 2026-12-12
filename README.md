@@ -9,7 +9,7 @@ Semester project for an image analysis course. It compares **classical image pro
 | Step | Notebook | Status |
 |---|---|---|
 | 1. Data: download CCEDD, outlines to boxes, authors' 6:1:3 split, classical preprocessing and its measured effect, YOLO/COCO export | `notebooks/01_data_preparation.ipynb` | done |
-| 2. Classical detection baseline (thresholding, morphology, watershed), scored with mAP | `notebooks/02_classical_baseline.ipynb` | todo |
+| 2. Classical detection baseline (thresholding, morphology, watershed), scored with mAP | `notebooks/02_classical_baseline.ipynb` | done |
 | 3. Deep detectors on Kaggle GPU: Faster R-CNN, YOLO11, RT-DETR, each on raw and preprocessed images | `notebooks/03_deep_detectors.ipynb` | todo |
 | 4. Comparison with the literature, LaTeX paper | `notebooks/04_comparison.ipynb`, `paper/` | todo |
 
@@ -18,6 +18,8 @@ Semester project for an image analysis course. It compares **classical image pro
 ```
 src/ccedd.py        download, LabelMe parsing, boxes, split, YOLO/COCO export
 src/preprocess.py   classical preprocessing pipelines and quality measures
+src/classical.py    learning-free nucleus and cell detector (threshold, morphology, watershed)
+src/evaluate.py     COCO mAP and P/R/F1 shared by all methods
 notebooks/          the project notebooks, run in order
 results/            CSV tables and figures written by the notebooks
 ```
