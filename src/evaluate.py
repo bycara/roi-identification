@@ -98,3 +98,60 @@ def prf_at_iou(preds: dict[str, dict], gt, iou: float = 0.5, score_thr: float = 
 
 def flatten(metrics: dict, prefix: str = "") -> dict:
     return {f"{prefix}{k}/{m}": v for k, d in metrics.items() for m, v in d.items()}
+
+
+def _subset_gt(gt, image_ids):
+    """COCO object restricted to ``image_ids`` (duplicates get new ids, for bootstrap)."""
+    from pycocotools.coco import COCO
+
+    imgs = {im["id"]: im for im in gt.dataset["images"]}
+    ds = {"images": [], "annotations": [], "categories": gt.dataset["categories"]}
+    remap = []
+    aid = 1
+    for new_id, iid in enumerate(image_ids, start=1):
+        ds["images"].append({**imgs[iid], "id": new_id})
+        for a in gt.imgToAnns[iid]:
+            ds["annotations"].append({**a, "id": aid, "image_id": new_id}); aid += 1
+        remap.append((iid, new_id))
+    with contextlib.redirect_stdout(io.StringIO()):
+        c = COCO(); c.dataset = ds; c.createIndex()
+    return c, remap
+
+
+def bootstrap_map(pred_sets: dict[str, dict], gt, n: int = 200, seed: int = 0, metric: str = "mAP50") -> dict:
+    """Paired image-level bootstrap of COCO mAP for several methods on the same test images.
+
+    Returns {method: np.array of n bootstrap values}. Using the same resampled image sets for
+    every method makes differences between methods paired.
+    """
+    from pycocotools.cocoeval import COCOeval
+
+    rng = np.random.default_rng(seed)
+    ids = [im["id"] for im in gt.dataset["images"]]
+    id_to_stem = {im["id"]: Path(im["file_name"]).stem for im in gt.dataset["images"]}
+    out = {k: [] for k in pred_sets}
+    idx = {"mAP50-95": 0, "mAP50": 1, "mAP75": 2}[metric]
+    for _ in range(n):
+        sample = list(rng.choice(ids, size=len(ids), replace=True))
+        sub, remap = _subset_gt(gt, sample)
+        for name, preds in pred_sets.items():
+            dets = []
+            for old, new in remap:
+                p = preds.get(id_to_stem[old])
+                if p is None:
+                    continue
+                for (x1, y1, x2, y2), s, c in zip(np.asarray(p["boxes"]).reshape(-1, 4), p["scores"], p["labels"]):
+                    dets.append({"image_id": new, "category_id": int(c) + 1,
+                                 "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)], "score": float(s)})
+            if not dets:
+                out[name].append(0.0); continue
+            with contextlib.redirect_stdout(io.StringIO()):
+                e = COCOeval(sub, sub.loadRes(dets), "bbox"); e.params.maxDets = [10, 100, 300]
+                e.evaluate(); e.accumulate(); e.summarize()
+            out[name].append(e.stats[idx])
+    return {k: np.asarray(v) for k, v in out.items()}
+
+
+def load_preds(path: str | Path) -> dict:
+    d = json.load(open(path))
+    return {k: {kk: np.asarray(vv) for kk, vv in v.items()} for k, v in d.items()}
