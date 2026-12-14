@@ -1,7 +1,7 @@
 """Classical (learning-free) cell and nucleus detection for Pap smear images.
 
 Nuclei: dark, compact, stained by haematoxylin. Pipeline: grey/stain channel -> smoothing ->
-global or adaptive threshold -> morphological opening/closing -> area and shape filtering ->
+black top-hat (or global / adaptive threshold, or LoG blobs) -> morphological opening/closing -> area and shape filtering ->
 distance-transform watershed to split touching nuclei -> bounding boxes.
 
 Cells (cytoplasm): brighter than nuclei but darker / more saturated than the background.
@@ -35,16 +35,19 @@ THRESHOLDS = {
 @dataclass
 class Params:
     nucleus_channel: str = "hematoxylin"   # "gray" or "hematoxylin"
-    nucleus_threshold: str = "otsu"        # key of THRESHOLDS or "adaptive"
+    nucleus_threshold: str = "tophat"      # key of THRESHOLDS, "adaptive", "tophat" or "log"
+    tophat_radius: int = 10                # > nucleus radius (about 6 px at the 1024-px scale)
+    log_sigmas: tuple = (2.0, 6.0)         # LoG scale range for blob detection
+    log_threshold: float = 0.05
     adaptive_block: int = 51
     adaptive_c: int = 5
     smooth_sigma: float = 1.5
-    open_radius: int = 2
-    min_nucleus_area: int = 30             # px at 1024-px scale
-    max_nucleus_area: int = 3000
+    open_radius: int = 1
+    min_nucleus_area: int = 20             # px at 1024-px scale
+    max_nucleus_area: int = 600            # median nucleus box is about 12x12 px at this scale
     min_solidity: float = 0.80
     split_touching: bool = True
-    min_peak_distance: int = 6
+    min_peak_distance: int = 5
     cell_threshold: str = "triangle"
     min_cell_area: int = 300
     cell_close_radius: int = 5
@@ -71,29 +74,70 @@ def _split(mask: np.ndarray, min_dist: int) -> np.ndarray:
     return watershed(-dist, markers, mask=mask)
 
 
-def detect_nuclei(img: np.ndarray, p: Params = Params()):
-    """img: RGB uint8 (already preprocessed). Returns (boxes, scores, label image)."""
+def _nucleus_channel(img: np.ndarray, p: Params) -> np.ndarray:
     chan = pp.hematoxylin(img)[..., 0] if p.nucleus_channel == "hematoxylin" else pp.to_gray(img)
     if p.smooth_sigma > 0:
         chan = cv2.GaussianBlur(chan, (0, 0), p.smooth_sigma)
-    mask = _binarize(chan, p.nucleus_threshold, p)
+    return chan
+
+
+def _nuclei_log(chan: np.ndarray, p: Params):
+    """Laplacian-of-Gaussian blob detection (Lindeberg, 1998) on the inverted channel."""
+    from skimage.feature import blob_log
+
+    inv = 1.0 - chan.astype(np.float32) / 255.0
+    blobs = blob_log(inv, min_sigma=p.log_sigmas[0], max_sigma=p.log_sigmas[1], num_sigma=5,
+                     threshold=p.log_threshold, overlap=0.3)
+    h, w = chan.shape
+    labels = np.zeros((h, w), np.int32)
+    boxes, scores = [], []
+    for k, (y, x, s) in enumerate(blobs, start=1):
+        r = s * np.sqrt(2)
+        x1, y1, x2, y2 = max(x - r, 0), max(y - r, 0), min(x + r, w - 1), min(y + r, h - 1)
+        boxes.append([x1, y1, x2, y2])
+        # response: normalised LoG strength at the blob centre
+        patch = inv[int(y1):int(y2) + 1, int(x1):int(x2) + 1]
+        ring = inv[max(int(y - 2 * r), 0):int(y + 2 * r) + 1, max(int(x - 2 * r), 0):int(x + 2 * r) + 1]
+        scores.append(float(np.clip(patch.mean() - ring.mean(), 0, 1)))
+        cv2.circle(labels, (int(x), int(y)), max(int(r), 1), k, -1)
+    return np.array(boxes, float).reshape(-1, 4), np.array(scores, float), labels
+
+
+def detect_nuclei(img: np.ndarray, p: Params = Params()):
+    """img: RGB uint8 (already preprocessed). Returns (boxes, scores, label image).
+
+    Global thresholds (Otsu, Li, triangle) separate *all* stained material from the background,
+    and in Pap smears the cyan/pink cytoplasm is also dark in grey level. ``tophat`` instead uses a
+    morphological black top-hat with a structuring element larger than a nucleus, which keeps only
+    small dark structures relative to their local surround, then thresholds that response with Otsu.
+    ``log`` detects nuclei as Laplacian-of-Gaussian blobs.
+    """
+    chan = _nucleus_channel(img, p)
+    if p.nucleus_threshold == "log":
+        return _nuclei_log(chan, p)
+    if p.nucleus_threshold == "tophat":
+        resp = cv2.morphologyEx(chan, cv2.MORPH_BLACKHAT, _disk(p.tophat_radius))
+        mask = resp > threshold_otsu(resp)
+        score_img = resp.astype(np.float32) / 255.0
+    else:
+        mask = _binarize(chan, p.nucleus_threshold, p)
+        bg = float(np.median(chan))
+        score_img = np.clip((bg - chan.astype(np.float32)) / max(bg, 1), 0, 1)
     if p.open_radius:
         mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, _disk(p.open_radius)).astype(bool)
     mask = ndi.binary_fill_holes(mask)
     labels = _split(mask, p.min_peak_distance) if p.split_touching else ndi.label(mask)[0]
 
-    bg = float(np.median(chan))
     boxes, scores = [], []
     out = np.zeros_like(labels)
     k = 0
-    for r in regionprops(labels, intensity_image=chan):
+    for r in regionprops(labels, intensity_image=score_img):
         if not (p.min_nucleus_area <= r.area <= p.max_nucleus_area) or r.solidity < p.min_solidity:
             continue
         y1, x1, y2, x2 = r.bbox
         boxes.append([x1, y1, x2, y2])
-        # confidence: darkness relative to background, times shape regularity
-        contrast = np.clip((bg - r.intensity_mean) / max(bg, 1), 0, 1)
-        scores.append(float(contrast * r.solidity))
+        # confidence: local darkness (top-hat or contrast to background) times shape regularity
+        scores.append(float(r.intensity_mean * r.solidity))
         k += 1
         out[labels == r.label] = k
     return np.array(boxes, float).reshape(-1, 4), np.array(scores, float), out
