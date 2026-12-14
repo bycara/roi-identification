@@ -31,8 +31,11 @@ morphology and a seeded watershed) with three deep object detectors from differe
 Faster R-CNN, YOLO11 and RT-DETR, for bounding-box detection of cells on the CCEDD dataset. We also
 measure whether classical preprocessing (CLAHE, edge-preserving denoising, colour constancy and colour
 deconvolution) still helps when a detector is learned end to end. All methods share one data split and
-one COCO-style evaluator, and differences are tested with a paired image-level bootstrap. \todo{One or two
-sentences with the main numbers: best AP50, classical vs.\ deep gap, and whether preprocessing helped.}
+one COCO-style evaluator, and differences are tested with a paired image-level bootstrap. The tuned classical detector reaches a test
+AP50 of 0.44, and preprocessing is decisive for it: without CLAHE it drops to 0.24. All three deep detectors
+reach 0.90--0.93 on raw images, and for them classical preprocessing brings no gain. CLAHE-based pipelines change
+AP50 by less than 0.01, and the haematoxylin channel costs 0.04. Classical image processing therefore matters most
+where nothing is learned, while deep detectors learn invariances that make it redundant.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -147,7 +150,10 @@ distribution in Fig.~\ref{fig:stats}) and the smoothing scale ($\sigma=2$\,px).
 \item \textbf{RT-DETR-L}~\cite{zhao2024rtdetr}: a real-time end-to-end transformer detector that needs no NMS.
 \end{itemize}
 All three are trained for the single class \emph{cell} from COCO-pretrained weights, with a 1024-pixel input
-and the checkpoint with the best validation score. \todo{epochs, batch sizes and GPU from \texttt{deep\_results.csv}.}
+and the checkpoint with the best validation score. YOLO11-s is trained for 80 epochs (batch 8), RT-DETR-L for
+60 epochs (batch 4) and Faster R-CNN for 24 epochs (batch 4), on one NVIDIA Tesla T4 GPU. Training took 0.37, 1.08
+and 0.58 hours per run, respectively. Because of the GPU budget, YOLO11-s is trained on all four input variants
+(raw, CLAHE, bilateral+CLAHE, haematoxylin), while RT-DETR-L and Faster R-CNN are trained on raw and CLAHE inputs.
 
 \subsection{Evaluation}
 All methods are scored with the same COCO evaluator~\cite{lin2014coco}. We report AP over IoU 0.5:0.95,
@@ -240,26 +246,72 @@ at 0.75\,s per image on a CPU, against AP50 0.239 for the same pipeline on raw i
 \subsection{Classical versus deep detectors}
 \inputtable{main_results}
 \inputtable{bootstrap_ci}
-\todo{Compare families: accuracy, speed, parameters.}
+Table~\ref{tab:main} compares all methods on the test set. The gap between the learned and the learning-free
+approach is large. Every deep detector reaches an AP50 of about 0.90 or higher, twice that of the tuned classical
+detector (0.44), and the gap is even wider at strict IoU thresholds (AP50--95 0.69--0.75 vs.\ 0.21). The classical
+detector loses mostly on overlapping cells. The watershed splits clumps along distance-transform valleys that do
+not follow real cell boundaries, so its boxes are often shifted or cover parts of two cells (Fig.~\ref{fig:classical}).
+The deep detectors have learned what a single squamous cell looks like and can place a box around it even
+when its cytoplasm overlaps a neighbour.
+
+Among the deep detectors the differences are small. RT-DETR-L has the best AP50 (0.925) and AP50--95 (0.754),
+YOLO11-s is within 0.01 (0.921 / 0.743), and Faster R-CNN trails by about 0.02--0.06 (0.898 / 0.691). At the
+fixed score threshold of 0.25, RT-DETR-L has the highest recall (0.97) but the lowest precision (0.64). Its
+confidence scores are less peaked than YOLO's, so a higher threshold would suit it better. AP, which integrates
+over all thresholds, is unaffected by this. The efficiency differences are much larger than the accuracy
+differences. YOLO11-s has 9.4\,M parameters and needs 20\,ms per image, RT-DETR-L has 32.8\,M and needs
+133\,ms, and Faster R-CNN has 43.3\,M and needs 217\,ms. YOLO11-s therefore offers the best accuracy--cost trade-off.
+\todo{Add the bootstrap intervals of Table~\ref{tab:ci} once notebook 04 has run, e.g.\ whether RT-DETR vs.\ YOLO is significant.}
 
 \subsection{Does classical preprocessing help deep detectors?}\label{sec:prepdeep}
 \inputtable{paired_preprocessing}
-\figfile{fig_deep_preprocessing_ablation.png}{Test AP50 of each detector on raw and preprocessed inputs.}{fig:ablation}
-\todo{Report deltas with CIs and p-values; compare with the large gain preprocessing gives the classical detector.}
+\figfile{fig_deep_preprocessing_ablation.png}{Test AP50 of every method on raw and preprocessed inputs. ``Not run'': deep configurations left out for GPU budget, and classical configurations that were not selected on validation (only the selected and the raw pipeline were evaluated on the test set).}{fig:ablation}
+Fig.~\ref{fig:ablation} contrasts the effect of classical preprocessing on the two kinds of method. For the
+classical detector, preprocessing nearly doubles AP50 (0.24 to 0.44). For the deep detectors, the CLAHE-based
+inputs change AP50 by at most 0.004 in either direction: YOLO11-s $-0.002$ (CLAHE) and $-0.004$ (bilateral+CLAHE),
+RT-DETR-L $-0.005$, Faster R-CNN $+0.003$. The haematoxylin channel, which discards colour, lowers YOLO11-s by 0.039
+in AP50 and 0.073 in AP50--95. YOLO11-s and RT-DETR-L are trained with colour and brightness augmentation, which
+directly teaches the invariance that CLAHE provides by hand. Faster R-CNN, trained with flips only, gains just as
+little, which suggests that a deep network learns contrast-invariant features from the data alone. A step that
+removes information, such as reducing the image to a single stain channel, cannot be compensated by learning.
+\todo{Add the paired bootstrap results of Table~\ref{tab:paired}: are the CLAHE deltas significantly different from 0?}
 
 \subsection{Comparison with published results}
 \inputtable{literature}
-\todo{Place our numbers next to Table~\ref{tab:lit}, stressing the differences in data and protocol.}
+Table~\ref{tab:lit} lists published results on related tasks. They are not directly comparable, because the
+datasets, the number of classes, the box definitions and the evaluation protocols all differ. Still, our deep
+detectors (AP50 0.90--0.93) are in the same range as or above the best published cervical cell detectors. For example,
+Kalbhor et al.~\cite{kalbhor2023cervicell} report mAP50 0.83 for YOLOv5 and 0.53 for Faster R-CNN on CRIC. Two
+differences explain why our task is easier: we detect a single class with no diagnostic distinction, and CCEDD's
+boxes follow the real cell outline instead of a fixed $100\times100$ box around the nucleus. As in that work,
+the one-stage YOLO detector outperforms Faster R-CNN, although the margin is much smaller here (0.02 vs.\ 0.30), likely
+because we use the improved FPN-v2 backbone and train both with the same augmentation budget. Our ranking of
+the three detector families also matches the general-domain finding that RT-DETR is competitive with YOLO
+at a higher computational cost~\cite{zhao2024rtdetr}.
 
 \section{Discussion and Limitations}
-\todo{Key findings. Limitations: boxes derived from contours of overlapping cells; unannotated inflammatory
-and squamous cells count as false positives; downscaling to 1024 px; a single training seed per configuration
-because of GPU limits; all methods are capped at 300 boxes per image (the RT-DETR query budget), which
-limits recall on the few images with more than 300 annotated cells (at most 393); CCEDD has no diagnostic
-labels, so this is localisation only.}
+The central finding is that the value of classical image processing depends on whether the subsequent
+detector is learned. For a hand-designed pipeline, preprocessing and the right segmentation rule are the most
+important design choices: CLAHE nearly doubles AP50, the choice of threshold can make the difference between a
+working and a failing detector, and the watershed and the size filter each double AP50. For learned detectors,
+the same preprocessing is neutral at best. Classical processing still has an advantage in interpretability, it
+needs no labelled data, and it runs on a CPU without any training. But at less than half the accuracy, it is not
+competitive for this task.
+
+\textbf{Limitations.} The boxes are derived from contours of overlapping cells, and inflammatory cells and
+some squamous cells are not annotated, so correct detections of them count as false positives. Images are
+downscaled to 1024\,px. Each configuration is trained with a single seed because of the GPU budget, so small
+differences between deep models should be read together with the bootstrap intervals. All methods are capped at
+300 boxes per image (the RT-DETR query budget), which limits recall on the few images with more than 300 annotated
+cells (at most 393). CCEDD has no diagnostic labels, so this study covers localisation only. Finally, the inference
+times of the classical detector (CPU) and of the deep detectors (GPU) are not measured on the same hardware.
 
 \section{Conclusion}
-\todo{Two or three sentences.}
+We compared a tuned classical cell detector with three deep detectors on CCEDD under one protocol. Deep
+detectors reach AP50 0.90--0.93, against 0.44 for the classical pipeline, and YOLO11-s offers the best
+accuracy--cost trade-off. Classical preprocessing is essential for the classical detector but brings no gain to
+learned detectors, and stain-channel reduction even harms them. Classical image processing is therefore most
+useful when no labelled data or GPU is available.
 
 \section*{Reproducibility}
 Code, notebooks and the exact split are available in the project repository. The CCEDD images can be

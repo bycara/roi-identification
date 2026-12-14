@@ -1,0 +1,21 @@
+\begin{table*}[t]
+\centering
+\caption{Cell detection results on the CCEDD test split. P, R and F1 at IoU 0.5 (deep models: score 0.25; classical: all boxes). Inference time per image: deep models on one Tesla T4 GPU, classical on a CPU.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrr}
+\toprule
+model & variant & AP50 & AP50-95 & AP75 & precision & recall & F1 & inference s/img \\
+\midrule
+classical & bilateral+clahe & 0.438 & 0.205 & 0.176 & 0.531 & 0.634 & 0.578 & 0.747 \\
+classical & raw & 0.239 & 0.111 & 0.092 & 0.491 & 0.354 & 0.412 & 0.444 \\
+yolo11s & raw & 0.921 & 0.743 & 0.863 & 0.756 & 0.934 & 0.835 & 0.020 \\
+yolo11s & clahe & 0.919 & 0.739 & 0.858 & 0.747 & 0.937 & 0.832 & 0.020 \\
+yolo11s & bilateral+clahe & 0.917 & 0.733 & 0.854 & 0.721 & 0.943 & 0.818 & 0.020 \\
+yolo11s & hematoxylin & 0.882 & 0.670 & 0.781 & 0.732 & 0.884 & 0.801 & 0.021 \\
+rtdetr-l & raw & 0.925 & 0.754 & 0.873 & 0.641 & 0.971 & 0.772 & 0.133 \\
+rtdetr-l & clahe & 0.920 & 0.748 & 0.864 & 0.658 & 0.969 & 0.783 & 0.133 \\
+faster\_rcnn & raw & 0.898 & 0.691 & 0.819 & 0.746 & 0.931 & 0.828 & 0.217 \\
+faster\_rcnn & clahe & 0.901 & 0.696 & 0.818 & 0.726 & 0.940 & 0.819 & 0.218 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
