@@ -35,7 +35,8 @@ def download_ccedd(dest: str | Path, url: str = CCEDD_URL, local_zip: str | Path
     """Download (or reuse) the CCEDD archive and extract every nested zip under ``dest``.
 
     If the automatic download fails (the host is a SharePoint share), download the
-    archive by hand, upload it (e.g. as a private Kaggle dataset) and pass ``local_zip``.
+    archive by hand, upload it (e.g. as a private Kaggle dataset) and pass ``local_zip``:
+    either the zip file itself or the folder Kaggle extracted it into.
     """
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -43,6 +44,16 @@ def download_ccedd(dest: str | Path, url: str = CCEDD_URL, local_zip: str | Path
     if marker.exists():
         return dest
 
+    if local_zip is not None and Path(local_zip).is_dir():
+        # Kaggle auto-extracts uploaded zips into a read-only folder: copy it, then open nested zips.
+        shutil.copytree(local_zip, dest / "raw", dirs_exist_ok=True)
+        for inner in sorted((dest / "raw").rglob("*.zip")):
+            target = inner.with_suffix("")
+            if not target.exists():
+                with zipfile.ZipFile(inner) as zf:
+                    zf.extractall(target)
+        marker.touch()
+        return dest
     if local_zip is not None:
         archive = Path(local_zip)
     else:
