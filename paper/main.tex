@@ -34,7 +34,7 @@ deconvolution) still helps when a detector is learned end to end. All methods sh
 one COCO-style evaluator, and differences are tested with a paired image-level bootstrap. The tuned classical detector reaches a test
 AP50 of 0.44, and preprocessing is decisive for it: without CLAHE it drops to 0.24. All three deep detectors
 reach 0.90--0.93 on raw images, and for them classical preprocessing brings no gain. CLAHE-based pipelines change
-AP50 by less than 0.01, and the haematoxylin channel costs 0.04. Classical image processing therefore matters most
+AP50 by less than 0.01 (no significant gain for any model), and the haematoxylin channel costs 0.04. Classical image processing therefore matters most
 where nothing is learned, while deep detectors learn invariances that make it redundant.
 \end{abstract}
 
@@ -261,7 +261,12 @@ confidence scores are less peaked than YOLO's, so a higher threshold would suit 
 over all thresholds, is unaffected by this. The efficiency differences are much larger than the accuracy
 differences. YOLO11-s has 9.4\,M parameters and needs 20\,ms per image, RT-DETR-L has 32.8\,M and needs
 133\,ms, and Faster R-CNN has 43.3\,M and needs 217\,ms. YOLO11-s therefore offers the best accuracy--cost trade-off.
-\todo{Add the bootstrap intervals of Table~\ref{tab:ci} once notebook 04 has run, e.g.\ whether RT-DETR vs.\ YOLO is significant.}
+Table~\ref{tab:ci} gives 95\% confidence intervals from 2000 image-level bootstrap resamples of the 207 test
+images. The intervals of RT-DETR-L ([0.917, 0.936]) and YOLO11-s ([0.913, 0.932]) overlap almost completely, so
+the test set cannot separate these two models. Faster R-CNN ([0.885, 0.909]) lies entirely below both, and the
+classical detector ([0.413, 0.463]) is far below all deep models. The difference between the two best detectors
+should therefore not be read as a ranking. With a single training seed per model, seed-to-seed variation could
+be of the same size.
 
 \subsection{Does classical preprocessing help deep detectors?}\label{sec:prepdeep}
 \inputtable{paired_preprocessing}
@@ -274,7 +279,15 @@ in AP50 and 0.073 in AP50--95. YOLO11-s and RT-DETR-L are trained with colour an
 directly teaches the invariance that CLAHE provides by hand. Faster R-CNN, trained with flips only, gains just as
 little, which suggests that a deep network learns contrast-invariant features from the data alone. A step that
 removes information, such as reducing the image to a single stain channel, cannot be compensated by learning.
-\todo{Add the paired bootstrap results of Table~\ref{tab:paired}: are the CLAHE deltas significantly different from 0?}
+The paired bootstrap in Table~\ref{tab:paired} resamples the same test images for both inputs, so it removes
+the image-to-image variation shared by the two runs and detects much smaller changes than the separate intervals
+of Table~\ref{tab:ci}. For the classical detector the gain from bilateral+CLAHE is large and certain ($+0.198$,
+CI [0.163, 0.234], $p<0.001$). For the deep detectors, none of the CLAHE-based inputs gives a gain that is both
+significant and practically relevant. Faster R-CNN gains $+0.003$ (CI [0.000, 0.008], one-sided $p=0.04$), which is
+only borderline. YOLO11-s with CLAHE is unchanged ($-0.001$, CI [$-0.004$, 0.003]). RT-DETR-L with CLAHE ($-0.006$) and
+YOLO11-s with bilateral+CLAHE ($-0.004$) are even slightly but consistently worse, with intervals entirely below zero.
+The haematoxylin loss of YOLO11-s ($-0.041$, CI [$-0.062$, $-0.024$]) is clearly significant. The deltas in the
+table are bootstrap means and can differ from the point estimates above in the third decimal.
 
 \subsection{Comparison with published results}
 \inputtable{literature}
@@ -310,7 +323,7 @@ times of the classical detector (CPU) and of the deep detectors (GPU) are not me
 We compared a tuned classical cell detector with three deep detectors on CCEDD under one protocol. Deep
 detectors reach AP50 0.90--0.93, against 0.44 for the classical pipeline, and YOLO11-s offers the best
 accuracy--cost trade-off. Classical preprocessing is essential for the classical detector but brings no gain to
-learned detectors, and stain-channel reduction even harms them. Classical image processing is therefore most
+learned detectors: the paired bootstrap finds no gain larger than 0.01, and stain-channel reduction even harms them significantly. Classical image processing is therefore most
 useful when no labelled data or GPU is available.
 
 \section*{Reproducibility}

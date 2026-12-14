@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\caption{Test AP50 with 95\% bootstrap confidence intervals (2000 image-level resamples).}
+\label{tab:ci}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrr}
+\toprule
+run & AP50 & CI low & CI high \\
+\midrule
+classical\_bilateral+clahe & 0.438 & 0.413 & 0.463 \\
+classical\_raw & 0.239 & 0.206 & 0.273 \\
+faster\_rcnn\_clahe & 0.901 & 0.887 & 0.912 \\
+faster\_rcnn\_raw & 0.898 & 0.885 & 0.909 \\
+rtdetr-l\_clahe & 0.920 & 0.911 & 0.931 \\
+rtdetr-l\_raw & 0.925 & 0.917 & 0.936 \\
+yolo11s\_bilateral+clahe & 0.917 & 0.908 & 0.928 \\
+yolo11s\_clahe & 0.919 & 0.911 & 0.931 \\
+yolo11s\_hematoxylin & 0.882 & 0.860 & 0.901 \\
+yolo11s\_raw & 0.921 & 0.913 & 0.932 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Paired bootstrap of the change in AP50 from classical preprocessing, relative to raw images.}
+\label{tab:paired}
+\resizebox{\linewidth}{!}{\begin{tabular}{llrrrr}
+\toprule
+model & variant & delta AP50 & CI low & CI high & p (delta<=0) \\
+\midrule
+classical & bilateral+clahe & 0.198 & 0.163 & 0.234 & 0.000 \\
+faster\_rcnn & clahe & 0.003 & -0.000 & 0.008 & 0.042 \\
+rtdetr-l & clahe & -0.006 & -0.010 & -0.002 & 0.997 \\
+yolo11s & bilateral+clahe & -0.004 & -0.009 & -0.001 & 0.992 \\
+yolo11s & clahe & -0.001 & -0.004 & 0.003 & 0.845 \\
+yolo11s & hematoxylin & -0.041 & -0.062 & -0.024 & 1.000 \\
+\bottomrule
+\end{tabular}}
+\end{table}
