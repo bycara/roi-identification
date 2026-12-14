@@ -188,7 +188,9 @@ clumps create extra seeds. Confirm with the full validation results.}
 \section{Discussion and Limitations}
 \todo{Key findings. Limitations: boxes derived from contours of overlapping cells; unannotated inflammatory
 and squamous cells count as false positives; downscaling to 1024 px; a single training seed per configuration
-because of GPU limits; CCEDD has no diagnostic labels, so this is localisation only.}
+because of GPU limits; all methods are capped at 300 boxes per image (the RT-DETR query budget), which
+limits recall on the few images with more than 300 annotated cells (at most 393); CCEDD has no diagnostic
+labels, so this is localisation only.}
 
 \section{Conclusion}
 \todo{Two or three sentences.}
