@@ -121,27 +121,28 @@ def sharpness(gray: np.ndarray) -> float:
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
-def class_separability(gray: np.ndarray, polygons, labels, scale: float = 1.0) -> dict:
-    """Fisher-style separation between annotated regions and background.
+def class_separability(img_or_gray: np.ndarray, polygons, labels=None, scale: float = 1.0) -> dict:
+    """Fisher-style separation between annotated cells and background.
 
-    Returns |mu_a - mu_b| / sqrt(var_a + var_b) for nucleus vs. cytoplasm and
-    cell vs. background, computed from the ground-truth outlines. Higher means the
-    preprocessing makes the regions easier to separate by intensity alone.
+    Returns |mu_cell - mu_bg| / sqrt(var_cell + var_bg) for the grey level and, for RGB input, also
+    for the colour distance to the background (see ``classical.background_distance``). Higher means
+    cells are easier to separate from the background by that feature alone.
     """
+    gray = to_gray(img_or_gray) if img_or_gray.ndim == 3 else img_or_gray
     h, w = gray.shape
     cell = np.zeros((h, w), np.uint8)
-    nuc = np.zeros((h, w), np.uint8)
-    for p, c in zip(polygons, labels):
+    for p in polygons:
         pts = np.round(np.asarray(p) * scale).astype(np.int32).reshape(-1, 1, 2)
-        cv2.fillPoly(nuc if c == 1 else cell, [pts], 1)
-    g = gray.astype(np.float32)
-    bg = g[(cell == 0) & (nuc == 0)]
-    cyto = g[(cell == 1) & (nuc == 0)]
-    nn = g[nuc == 1]
+        cv2.fillPoly(cell, [pts], 1)
 
-    def fisher(a, b):
+    def fisher(feat):
+        a, b = feat[cell == 1].astype(np.float32), feat[cell == 0].astype(np.float32)
         if len(a) < 10 or len(b) < 10:
             return float("nan")
         return float(abs(a.mean() - b.mean()) / np.sqrt(a.var() + b.var() + 1e-6))
 
-    return {"nucleus_vs_cytoplasm": fisher(nn, cyto), "cell_vs_background": fisher(np.concatenate([cyto, nn]), bg)}
+    out = {"cell_vs_background_grey": fisher(gray)}
+    if img_or_gray.ndim == 3:
+        from .classical import background_distance
+        out["cell_vs_background_colour"] = fisher(background_distance(img_or_gray))
+    return out

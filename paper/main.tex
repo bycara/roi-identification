@@ -17,7 +17,7 @@
 
 \begin{document}
 
-\title{Classical Image Processing versus Deep Detectors for Region-of-Interest Detection in Pap Smear Images}
+\title{Classical Image Processing versus Deep Detectors for Cell Detection in Pap Smear Images}
 
 \author{\IEEEauthorblockN{\todo{Author name}}
 \IEEEauthorblockA{\todo{Department, University}\\ \todo{email}}}
@@ -25,25 +25,25 @@
 \maketitle
 
 \begin{abstract}
-Locating cells and nuclei is the first step of automated Pap smear analysis. We compare a learning-free
-pipeline built from classical image processing (thresholding, mathematical morphology and watershed)
-with three deep object detectors from different families, Faster R-CNN, YOLO11 and RT-DETR, for
-bounding-box detection of cells and nuclei on the CCEDD dataset. We also measure whether classical
-preprocessing (CLAHE, edge-preserving denoising, colour constancy and colour deconvolution) still helps
-when a detector is learned end to end. All methods share one data split and one COCO-style evaluator, and
-differences are tested with a paired image-level bootstrap. \todo{One or two sentences with the main
-numbers: best mAP50 for cells and nuclei, classical vs.\ deep gap, and whether preprocessing helped.}
+Locating cells is the first step of automated Pap smear analysis. We compare a learning-free
+pipeline built from classical image processing (colour-based foreground segmentation, mathematical
+morphology and a seeded watershed) with three deep object detectors from different families,
+Faster R-CNN, YOLO11 and RT-DETR, for bounding-box detection of cells on the CCEDD dataset. We also
+measure whether classical preprocessing (CLAHE, edge-preserving denoising, colour constancy and colour
+deconvolution) still helps when a detector is learned end to end. All methods share one data split and
+one COCO-style evaluator, and differences are tested with a paired image-level bootstrap. \todo{One or two
+sentences with the main numbers: best AP50, classical vs.\ deep gap, and whether preprocessing helped.}
 \end{abstract}
 
 \begin{IEEEkeywords}
-cervical cytology, Pap smear, object detection, CLAHE, watershed, YOLO, RT-DETR, Faster R-CNN
+cervical cytology, Pap smear, cell detection, CLAHE, watershed, YOLO, RT-DETR, Faster R-CNN
 \end{IEEEkeywords}
 
 \section{Introduction}
 Cervical cancer screening relies on the visual inspection of Pap smears, a slow task that is prone to
-fatigue-related errors. Computer-aided screening systems first need to find the regions of interest (ROIs),
-the cells and their nuclei, before any classification can take place. Overlapping cytoplasm, stain
-variation, debris and uneven illumination make this step hard.
+fatigue-related errors. Computer-aided screening systems must first find the regions of interest (ROIs),
+the individual cells, before any classification can take place. Overlapping cytoplasm, stain variation,
+debris, inflammatory cells and uneven illumination make this step hard.
 
 Two traditions address it. Classical pipelines combine contrast enhancement, thresholding, mathematical
 morphology and watershed segmentation~\cite{lu2017isbi}. They are interpretable and need no training data,
@@ -53,24 +53,24 @@ It is less clear how much classical processing still contributes once a detector
 
 This report makes three contributions:
 \begin{enumerate}
-\item a reproducible conversion of the CCEDD contour annotations~\cite{liu2022llpc} into a two-class
-      (cell, nucleus) bounding-box benchmark, using the authors' original split;
-\item a tuned classical detector with an ablation of each processing step;
+\item a reproducible conversion of the CCEDD contour annotations~\cite{liu2022llpc} into a cell
+      bounding-box benchmark, using the authors' original split;
+\item a tuned classical cell detector, with an ablation of each processing step;
 \item a controlled comparison of Faster R-CNN, YOLO11 and RT-DETR, each trained on raw and on classically
       preprocessed images, with paired bootstrap significance tests.
 \end{enumerate}
 
 \section{Related Work}
 \textbf{Classical cytology analysis.} The ISBI 2014/2015 overlapping cervical cytology challenges compared
-classical pipelines on synthetic and real extended-depth-of-field images~\cite{lu2017isbi}. Nuclei were found
-with MSER and superpixels, or with bilateral filtering, CLAHE and local thresholding, and reached object-level
-precision around 0.96--0.98 and recall around 0.88--0.90. Overlapping cytoplasm was the main difficulty.
+classical pipelines for segmenting nuclei and overlapping cytoplasm~\cite{lu2017isbi}. The methods combined
+bilateral filtering, CLAHE, superpixels, local thresholding, MSER and level sets. Separating overlapping
+cytoplasm was identified as the main difficulty, which is also the hardest part of cell detection.
 
 \textbf{Deep detectors in cytology.} Kalbhor et al.~\cite{kalbhor2023cervicell} compared YOLOv5, Faster R-CNN
-and Detectron2 on the CRIC database and reported mAP50 of 0.83 (YOLOv5) and 0.53 (Faster R-CNN) for a
-normal/abnormal task. Liang et al.~\cite{liang2019comparison} reported 45.2\% mAP for a Faster R-CNN+FPN
-baseline on an 11-class cell and clump dataset. These works use different data, classes and protocols, so
-their numbers give context, not a direct comparison (Table~\ref{tab:lit}).
+and Detectron2 for cell detection on the CRIC database and reported mAP50 of 0.83 (YOLOv5) and 0.53 (Faster
+R-CNN) for a normal/abnormal task. Liang et al.~\cite{liang2019comparison} reported 45.2\% mAP for a Faster
+R-CNN+FPN baseline on an 11-class cell and clump dataset. These works use different data, classes and
+protocols, so their numbers give context, not a direct comparison (Table~\ref{tab:lit}).
 
 \textbf{CCEDD.} Liu et al.~\cite{liu2022llpc} released CCEDD, a large dataset of overlapping cervical cells
 with contour annotations, and proposed local label point correction (LLPC) for edge detection. We reuse
@@ -78,20 +78,20 @@ its images, contours and split for a detection task.
 
 \section{Data}
 CCEDD contains 686 Pap smear images of $2048\times1536$ pixels. Each cytoplasm (label \texttt{cell}) and
-nucleus (label \texttt{kernel}) outline is stored as a polygon. We convert every polygon to its axis-aligned
-bounding box, which gives 34{,}321 cell and 34{,}150 nucleus boxes, about 50 of each per image. We
-reproduce the 6:1:3 train/validation/test split of the LLPC code (seed 10), giving 411, 68 and 207 images.
-For training efficiency, images are downscaled to a 1024-pixel long side ($1024\times768$).
+nucleus (label \texttt{kernel}) outline is stored as a polygon. We keep the 34{,}321 cell outlines, about
+50 per image, and convert each one to its axis-aligned bounding box. The nucleus outlines are not used.
+We reproduce the 6:1:3 train/validation/test split of the LLPC code (seed 10), giving 411, 68 and 207 images.
+For training efficiency, images are downscaled to a 1024-pixel long side ($1024\times768$). The median cell
+box is $140\times139$ pixels at full resolution, about $70\times70$ after downscaling (Fig.~\ref{fig:stats}).
 
-Two properties of the data shape the task (Fig.~\ref{fig:stats}). First, the objects differ greatly in
-size. The median cell box is $140\times139$ pixels at full resolution, while the median nucleus box is only
-$23\times23$ pixels, about 11--12 pixels after downscaling. Nucleus detection is therefore a
-small-object problem. Second, the cells overlap heavily, and not every object in an image is annotated
-(Fig.~\ref{fig:gt}). Inflammatory cells and some isolated squamous cells carry no box, so detections on them
-count as false positives for every method.
+Two properties of the data shape the task. First, cells overlap heavily and form clumps, so separating
+neighbouring cells is the core difficulty. Second, not every object in an image is annotated
+(Fig.~\ref{fig:gt}). Inflammatory cells and some isolated squamous cells carry no box, so detections on
+them count as false positives for every method. This caps precision for all methods, and most of all for
+detectors that are not trained on these labels.
 
-\figfile{fig_gt_examples.png}{Examples of ground-truth boxes derived from CCEDD contours (green: cell, red: nucleus).}{fig:gt}
-\figfile{fig_dataset_stats.png}{Box size (square root of area) and number of objects per image for each class.}{fig:stats}
+\figfile{fig_gt_examples.png}{Examples of ground-truth cell boxes derived from CCEDD contours.}{fig:gt}
+\figfile{fig_dataset_stats.png}{Distribution of cell box size (square root of area) and cells per image.}{fig:stats}
 
 \section{Methods}
 \subsection{Classical preprocessing}
@@ -103,19 +103,25 @@ We evaluate five pipelines against raw images:
 \item gray-world colour constancy~\cite{buchsbaum1980} followed by CLAHE;
 \item the haematoxylin channel from colour deconvolution~\cite{ruifrok2001}.
 \end{itemize}
-Haematoxylin stains nuclei in the Papanicolaou protocol. Before any detection, we measure each pipeline's
-RMS contrast, entropy, Laplacian variance, and the Fisher ratio between ground-truth regions
-(nucleus vs.\ cytoplasm, cell vs.\ background).
+Before any detection, we measure each pipeline's RMS contrast, entropy and Laplacian variance. We also
+compute the Fisher ratio between annotated cells and background, for two features: the grey level, and the
+colour distance to the background colour.
 
 \subsection{Classical detector}
-\emph{Nuclei.} We take the grey or haematoxylin channel and apply Gaussian smoothing, then a global
-threshold (Otsu~\cite{otsu1979}, minimum cross-entropy~\cite{li1998minimum} or triangle~\cite{zack1977})
-or a local adaptive threshold. Morphological opening and hole filling follow, then filtering by area and
-solidity. A distance-transform watershed~\cite{vincent1991watershed} splits touching nuclei.
-\emph{Cells.} A foreground mask from triangle thresholding and closing is split by a marker-controlled
-watershed on the morphological gradient, seeded with the detected nuclei. Each box's confidence is its
-contrast to the background multiplied by its solidity, so it can be ranked like a learned detector's output.
-The preprocessing, threshold and parameters are chosen on the validation set only.
+\emph{Foreground.} The Papanicolaou stain gives cytoplasm a pink or cyan colour. Pink cytoplasm can be as
+bright as the lilac background in grey level, but it differs from it in colour. We therefore estimate the
+background colour as the median CIE Lab value of the brightest 30\% of pixels. Each pixel's Euclidean Lab
+distance to that colour is thresholded with Otsu's method~\cite{otsu1979}. We compare this with
+thresholding the grey level directly, using Otsu, minimum cross-entropy~\cite{li1998minimum} or the triangle
+method~\cite{zack1977}. A morphological closing and hole filling complete the mask.
+
+\emph{Splitting cells.} Touching and overlapping cells form connected blobs. We split them with a
+marker-controlled watershed~\cite{vincent1991watershed} on the negated distance transform, seeded at
+distance-transform maxima at least $d$ pixels apart. As an alternative, we also seed it with nuclei found by a
+morphological black top-hat. Regions outside a plausible size range are discarded. Each box's confidence is its
+region's solidity, so overlapping clumps, which give irregular regions, rank lower. The preprocessing,
+foreground rule and parameters were developed on 20 validation images and then selected on the full
+validation set only.
 
 \subsection{Deep detectors}
 \begin{itemize}
@@ -125,58 +131,59 @@ The preprocessing, threshold and parameters are chosen on the validation set onl
       (mosaic, HSV) plus vertical flips.
 \item \textbf{RT-DETR-L}~\cite{zhao2024rtdetr}: a real-time end-to-end transformer detector that needs no NMS.
 \end{itemize}
-All three use COCO-pretrained weights, a 1024-pixel input and the checkpoint with the best validation score.
-\todo{epochs, batch sizes and GPU from \texttt{deep\_results.csv}.}
+All three are trained for the single class \emph{cell} from COCO-pretrained weights, with a 1024-pixel input
+and the checkpoint with the best validation score. \todo{epochs, batch sizes and GPU from \texttt{deep\_results.csv}.}
 
 \subsection{Evaluation}
-All methods are scored with the same COCO evaluator~\cite{lin2014coco}. We report mAP over IoU
-0.5:0.95, mAP50 and mAP75, AP50 per class, and precision, recall and F1 at IoU 0.5 and score 0.25.
-Uncertainty comes from 95\% percentile bootstrap intervals over test images~\cite{efron1993bootstrap}.
-Every method uses the same resampled image sets, which makes the differences paired.
+All methods are scored with the same COCO evaluator~\cite{lin2014coco}. We report AP over IoU 0.5:0.95,
+AP50 and AP75, and precision, recall and F1 at IoU 0.5. For deep models these use score 0.25. For the
+classical detector they use all boxes, because its scores are not calibrated probabilities. Uncertainty
+comes from 95\% percentile bootstrap intervals over test images~\cite{efron1993bootstrap}. Every method uses
+the same resampled image sets, which makes the differences paired.
 
 \section{Results}
 \subsection{Effect of preprocessing on image measures}
 \inputtable{preprocessing_quality}
 \figfile{fig_preprocessing_gallery.png}{The same crop under each preprocessing pipeline.}{fig:gallery}
-Table~\ref{tab:quality} and Fig.~\ref{fig:gallery} summarise the effect of preprocessing before any
-detection is attempted. All CLAHE-based pipelines raise RMS contrast from 0.12 to 0.16--0.17 and entropy
-from 5.8 to about 6.6 bits. They also raise the Fisher separability of cells from the background, from
-1.27 to 1.43--1.47, with bilateral filtering followed by CLAHE the highest. Separability of nuclei from
-cytoplasm barely changes (1.61 vs.\ 1.63--1.66), since nuclei are already the darkest structures in the image.
-The denoising steps lower the Laplacian variance compared with CLAHE alone, from 794 to 764 (bilateral) and
-734 (non-local means). This shows they remove some of the high-frequency noise that CLAHE amplifies. Gray-world
-colour constancy has the opposite effect (844).
+Table~\ref{tab:quality} and Fig.~\ref{fig:gallery} summarise the effect of preprocessing before any detection
+is attempted. All CLAHE-based pipelines raise RMS contrast from 0.12 to 0.16--0.17 and entropy from 5.8 to
+about 6.6 bits. In grey level, the Fisher separability of cells from the background rises from 1.27 to
+1.43--1.47, with bilateral filtering followed by CLAHE the highest. The denoising steps lower the Laplacian
+variance compared with CLAHE alone, from 794 to 764 (bilateral) and 734 (non-local means). This shows they
+remove some of the high-frequency noise that CLAHE amplifies.
 
-The haematoxylin channel from colour deconvolution performs worst. Nucleus/cytoplasm separability drops to
-1.05 and cell/background separability to 0.67, while the Laplacian variance nearly doubles. The standard
-H\&E stain vectors of Ruifrok and Johnston~\cite{ruifrok2001} do not match the Papanicolaou stain. Its cyan
-(light green SF) cytoplasm is partly assigned to the haematoxylin channel, so nuclei lose their distinctness
-and the channel becomes noisier. Section~\ref{sec:classical} and~\ref{sec:prepdeep} test whether these image-level
-differences carry over to detection accuracy. \todo{check this claim against the detection results.}
+The haematoxylin channel performs worst: cell/background separability falls to 0.67 and the Laplacian
+variance nearly doubles. The standard H\&E stain vectors~\cite{ruifrok2001} do not match the Papanicolaou
+stain, so the channel mostly loses the cytoplasm. \todo{Add the colour-distance separability column once
+notebook 01 has been rerun.}
 
 \subsection{Classical detector}\label{sec:classical}
-\inputtable{classical_expA_preproc_threshold}
+\inputtable{classical_expA_preproc_foreground}
 \inputtable{classical_expC_ablation}
-\todo{Best preprocessing + threshold; which step matters most in the ablation; why cells (overlap) are harder than nuclei.}
+\todo{Best preprocessing and foreground rule; which step matters most in the ablation. Development numbers on
+20 validation images (CLAHE, colour foreground, distance-peak watershed): AP50 0.45, against 0.29 without
+preprocessing, 0.38 with a grey-level foreground and 0.25 without watershed splitting. Seeding the watershed
+with detected nuclei lowered AP50 to 0.24, because unannotated inflammatory cells and multinucleate
+clumps create extra seeds. Confirm with the full validation results.}
 
 \subsection{Classical versus deep detectors}
 \inputtable{main_results}
 \inputtable{bootstrap_ci}
-\todo{Compare families: accuracy, speed, parameters. Is the classical--deep gap larger for cells than for nuclei?}
+\todo{Compare families: accuracy, speed, parameters.}
 
 \subsection{Does classical preprocessing help deep detectors?}\label{sec:prepdeep}
 \inputtable{paired_preprocessing}
-\figfile{fig_deep_preprocessing_ablation.png}{Test mAP50 of each detector on raw and preprocessed inputs.}{fig:ablation}
-\todo{Report deltas with CIs and p-values; interpret (e.g.\ learned detectors absorb contrast changes; stain channel loses colour cues).}
+\figfile{fig_deep_preprocessing_ablation.png}{Test AP50 of each detector on raw and preprocessed inputs.}{fig:ablation}
+\todo{Report deltas with CIs and p-values; compare with the large gain preprocessing gives the classical detector.}
 
 \subsection{Comparison with published results}
 \inputtable{literature}
 \todo{Place our numbers next to Table~\ref{tab:lit}, stressing the differences in data and protocol.}
 
 \section{Discussion and Limitations}
-\todo{Key findings. Limitations: boxes derived from contours of overlapping cells; downscaling to 1024
-px; a single training seed per configuration because of GPU limits; CCEDD has no diagnostic labels, so
-this is localisation only.}
+\todo{Key findings. Limitations: boxes derived from contours of overlapping cells; unannotated inflammatory
+and squamous cells count as false positives; downscaling to 1024 px; a single training seed per configuration
+because of GPU limits; CCEDD has no diagnostic labels, so this is localisation only.}
 
 \section{Conclusion}
 \todo{Two or three sentences.}

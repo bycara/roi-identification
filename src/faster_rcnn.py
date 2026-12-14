@@ -1,7 +1,7 @@
 """Faster R-CNN (Ren et al., 2015) fine-tuning with torchvision, on the YOLO-format export.
 
 Uses ``fasterrcnn_resnet50_fpn_v2`` (Li et al., 2021 improvements) with COCO weights and a
-new 3-way box predictor (background, cell, nucleus).
+new 2-way box predictor (background, cell).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def collate(b):
     return tuple(zip(*b))
 
 
-def build_model(num_classes: int = 3, min_size: int = 768, max_size: int = 1024, pretrained: bool = True):
+def build_model(num_classes: int = 2, min_size: int = 768, max_size: int = 1024, pretrained: bool = True):
     from torchvision.models.detection import fasterrcnn_resnet50_fpn_v2, FasterRCNN_ResNet50_FPN_V2_Weights
     from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 

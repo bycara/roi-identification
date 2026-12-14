@@ -1,15 +1,15 @@
 # Region of interest detection in Pap smear images (CCEDD)
 
 Semester project for an image analysis course. It compares **classical image processing** with
-**deep learning detectors** for finding cells and nuclei (bounding boxes) in Pap smear images, on the
+**deep learning detectors** for finding cells (bounding boxes) in Pap smear images, on the
 [CCEDD](https://github.com/nachifur/LLPC) dataset (Liu et al., *Front. Neuroinform.* 2022).
 
 ## Plan
 
 | Step | Notebook | Status |
 |---|---|---|
-| 1. Data: download CCEDD, outlines to boxes, authors' 6:1:3 split, classical preprocessing and its measured effect, YOLO/COCO export | `notebooks/01_data_preparation.ipynb` | done |
-| 2. Classical detection baseline (thresholding, morphology, watershed), scored with mAP | `notebooks/02_classical_baseline.ipynb` | done |
+| 1. Data: download CCEDD, cell outlines to boxes, authors' 6:1:3 split, classical preprocessing and its measured effect, YOLO/COCO export | `notebooks/01_data_preparation.ipynb` | done |
+| 2. Classical cell detector (colour/grey foreground, morphology, seeded watershed), scored with COCO AP | `notebooks/02_classical_baseline.ipynb` | done |
 | 3. Deep detectors on Kaggle GPU: Faster R-CNN, YOLO11, RT-DETR, each on raw and preprocessed images | `notebooks/03_deep_detectors.ipynb` | written, run on Kaggle GPU |
 | 4. Comparison with the literature, LaTeX paper | `notebooks/04_comparison.ipynb`, `paper/` | written; tables and numbers filled after the Kaggle runs |
 
@@ -18,7 +18,7 @@ Semester project for an image analysis course. It compares **classical image pro
 ```
 src/ccedd.py        download, LabelMe parsing, boxes, split, YOLO/COCO export
 src/preprocess.py   classical preprocessing pipelines and quality measures
-src/classical.py    learning-free nucleus and cell detector (threshold, morphology, watershed)
+src/classical.py    learning-free cell detector (foreground threshold, morphology, seeded watershed)
 src/evaluate.py     COCO mAP and P/R/F1 shared by all methods
 src/faster_rcnn.py  torchvision Faster R-CNN training and inference
 notebooks/          the project notebooks, run in order

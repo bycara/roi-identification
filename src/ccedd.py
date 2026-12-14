@@ -3,7 +3,8 @@
 CCEDD (Liu et al., Frontiers in Neuroinformatics 2022, https://github.com/nachifur/LLPC)
 ships Pap smear images (PNG, 2048x1536) and LabelMe-style JSON files whose ``shapes``
 hold polygon outlines of cytoplasm and nuclei. We turn each outline into an
-axis-aligned bounding box, which gives a 2-class detection task: cell and nucleus.
+axis-aligned bounding box. The project detects **cells only**: nucleus outlines (label ``kernel``)
+are recognised so they can be counted and checked, then dropped before export.
 
 Terms of use forbid redistributing the images, so the data is downloaded at run time
 and never committed to the repository.
@@ -23,7 +24,8 @@ CCEDD_URL = (
     "https://mailustceducn-my.sharepoint.com/:u:/g/personal/nachifur_mail_ustc_edu_cn/"
     "EX0v39dd8kRDhavIoFqxHyoBuqXql9sdPXoyaWptsUvfKw?e=8lMSga&download=1"
 )
-CLASSES = ["cell", "nucleus"]
+ALL_CLASSES = ["cell", "nucleus"]   # what the annotation files contain
+CLASSES = ["cell"]                  # what we detect
 
 # Label strings that clearly name a class. Anything else falls back to geometry.
 _NUCLEUS_WORDS = ("nucle", "kernel", "nuc", "核")
@@ -107,7 +109,7 @@ class Annotation:
     width: int
     height: int
     boxes: np.ndarray = field(default_factory=lambda: np.zeros((0, 4)))  # x1,y1,x2,y2 (pixels)
-    labels: np.ndarray = field(default_factory=lambda: np.zeros((0,), dtype=int))  # index in CLASSES
+    labels: np.ndarray = field(default_factory=lambda: np.zeros((0,), dtype=int))  # index in ALL_CLASSES
     polygons: list = field(default_factory=list)
     raw_labels: list = field(default_factory=list)
 
@@ -145,7 +147,8 @@ def _assign_by_geometry(polys: list[np.ndarray]) -> list[int]:
     return out
 
 
-def parse_labelme(image_path: Path, json_path: Path) -> Annotation:
+def parse_labelme(image_path: Path, json_path: Path, keep_nuclei: bool = False) -> Annotation:
+    """Read one LabelMe file. Only cell outlines are kept unless ``keep_nuclei`` is True."""
     with open(json_path, encoding="utf-8") as f:
         data = json.load(f)
     H, W = int(data["imageHeight"]), int(data["imageWidth"])
@@ -168,6 +171,8 @@ def parse_labelme(image_path: Path, json_path: Path) -> Annotation:
 
     boxes = np.array([[p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()] for p in polys]).reshape(-1, 4)
     keep = (boxes[:, 2] - boxes[:, 0] > 1) & (boxes[:, 3] - boxes[:, 1] > 1)
+    if not keep_nuclei:
+        keep &= np.asarray(labels, dtype=int).reshape(-1) == 0
     return Annotation(
         image_path=image_path, width=W, height=H,
         boxes=boxes[keep], labels=np.asarray(labels, dtype=int)[keep],
@@ -268,7 +273,7 @@ def dataset_stats(anns: list[Annotation]):
     rows = []
     for a in anns:
         for (x1, y1, x2, y2), c in zip(a.boxes, a.labels):
-            rows.append({"image": a.image_path.stem, "class": CLASSES[c], "w": x2 - x1, "h": y2 - y1,
+            rows.append({"image": a.image_path.stem, "class": ALL_CLASSES[c], "w": x2 - x1, "h": y2 - y1,
                          "area": (x2 - x1) * (y2 - y1)})
     return pd.DataFrame(rows)
 
