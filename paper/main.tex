@@ -165,7 +165,7 @@ statistics the choice of denoising or colour constancy matters much less than wh
 \subsection{Classical detector}\label{sec:classical}
 \inputtable{classical_expA_preproc_foreground}
 \inputtable{classical_expC_ablation}
-\figfile{fig_classical_examples.png}{Classical detector on two test images: ground truth (left) and detections (right).}{fig:classical}
+\figfile{fig_classical_examples.png}{Tuned classical detector (bilateral filter + CLAHE, grey-level Otsu foreground, closing, distance-transform watershed) on two test images: ground truth (left) and detections (right).}{fig:classical}
 Table~\ref{tab:classical_expA} shows that preprocessing is the most important design choice for the
 classical detector. On raw images the best foreground rule reaches a validation AP50 of only 0.27, while
 every CLAHE-based pipeline reaches 0.41--0.42 with Otsu's threshold. Among the CLAHE variants the differences
@@ -181,7 +181,12 @@ feature beats grey level (0.27 vs.\ 0.19 with Otsu), consistent with its higher 
 (Table~\ref{tab:quality}). After CLAHE, grey level is marginally better (0.42 vs.\ 0.41).
 
 Tuning the watershed on validation (grid of 24 settings) selected seeds at distance-transform maxima at
-least 20\,px apart, the distance-transform relief and a closing radius of 3\,px (AP50 0.437).
+least 20\,px apart, the distance-transform relief and a closing radius of 3\,px (AP50 0.437). The resulting
+\emph{tuned classical detector}, used in the ablation, in Fig.~\ref{fig:classical} and on the test set, is:
+bilateral filtering and CLAHE $\rightarrow$ Gaussian smoothing ($\sigma=2$) of the grey image $\rightarrow$ Otsu
+threshold $\rightarrow$ closing (radius 3\,px) and hole filling $\rightarrow$ watershed on the negated distance
+transform, seeded at its maxima $\ge 20$\,px apart $\rightarrow$ regions of 300--20{,}000\,px kept $\rightarrow$
+bounding boxes scored by region solidity.
 The ablation (Table~\ref{tab:classical_expC}) quantifies each step:
 \begin{itemize}
 \item removing preprocessing lowers AP50 from 0.437 to 0.19, mainly through recall (0.61 to 0.29);
