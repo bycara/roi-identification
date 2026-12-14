@@ -108,11 +108,11 @@ compute the Fisher ratio between annotated cells and background, for two feature
 colour distance to the background colour.
 
 \subsection{Classical detector}
-\emph{Foreground.} The Papanicolaou stain gives cytoplasm a pink or cyan colour. Pink cytoplasm can be as
-bright as the lilac background in grey level, but it differs from it in colour. We therefore estimate the
-background colour as the median CIE Lab value of the brightest 30\% of pixels. Each pixel's Euclidean Lab
-distance to that colour is thresholded with Otsu's method~\cite{otsu1979}. We compare this with
-thresholding the grey level directly, using Otsu, minimum cross-entropy~\cite{li1998minimum} or the triangle
+\emph{Foreground.} The Papanicolaou stain gives cytoplasm a pink or cyan colour. Pink cytoplasm can be
+almost as bright as the lilac background in grey level, but it differs from it in colour. We therefore compare
+two features: the grey level, and the Euclidean CIE Lab distance of each pixel to the background colour, which
+is estimated as the median Lab value of the brightest 30\% of pixels. Each feature is thresholded globally with
+Otsu's method~\cite{otsu1979}, minimum cross-entropy~\cite{li1998minimum} or the triangle
 method~\cite{zack1977}. A morphological closing and hole filling complete the mask.
 
 \emph{Splitting cells.} Touching and overlapping cells form connected blobs. We split them with a
@@ -165,11 +165,37 @@ statistics the choice of denoising or colour constancy matters much less than wh
 \subsection{Classical detector}\label{sec:classical}
 \inputtable{classical_expA_preproc_foreground}
 \inputtable{classical_expC_ablation}
-\todo{Best preprocessing and foreground rule; which step matters most in the ablation. Development numbers on
-20 validation images (CLAHE, colour foreground, distance-peak watershed): AP50 0.45, against 0.29 without
-preprocessing, 0.38 with a grey-level foreground and 0.25 without watershed splitting. Seeding the watershed
-with detected nuclei lowered AP50 to 0.24, because unannotated inflammatory cells and multinucleate
-clumps create extra seeds. Confirm with the full validation results.}
+\figfile{fig_classical_examples.png}{Classical detector on two test images: ground truth (left) and detections (right).}{fig:classical}
+Table~\ref{tab:classical_expA} shows that preprocessing is the most important design choice for the
+classical detector. On raw images the best foreground rule reaches a validation AP50 of only 0.27, while
+every CLAHE-based pipeline reaches 0.41--0.42 with Otsu's threshold. Among the CLAHE variants the differences
+are small (0.405--0.420): bilateral filtering, non-local means and gray-world colour constancy each add at
+most 0.01 on top of CLAHE alone, and non-local means costs about six times more computation. The
+haematoxylin channel is clearly unsuitable for cells (AP50 $\le 0.15$), as the image measures predicted.
+
+The thresholding rule matters as much as preprocessing. Otsu's method works well on both features, the Li
+threshold only on grey level, and the triangle method fails almost everywhere. The triangle method suits
+histograms with one dominant peak and a long tail. Here the cells cover a large share of the image, so it
+places the threshold far from the valley between cells and background. On raw images the colour-distance
+feature beats grey level (0.27 vs.\ 0.19 with Otsu), consistent with its higher Fisher ratio
+(Table~\ref{tab:quality}). After CLAHE, grey level is marginally better (0.42 vs.\ 0.41).
+
+Tuning the watershed on validation (grid of 24 settings) selected seeds at distance-transform maxima at
+least 20\,px apart, the distance-transform relief and a closing radius of 3\,px (AP50 0.437).
+The ablation (Table~\ref{tab:classical_expC}) quantifies each step:
+\begin{itemize}
+\item removing preprocessing lowers AP50 from 0.437 to 0.19, mainly through recall (0.61 to 0.29);
+\item without watershed splitting (one box per connected blob), AP50 falls to 0.23, because clumps of
+      overlapping cells become single boxes;
+\item the size filter is essential (0.21 without it), because small debris and inflammatory cells otherwise
+      double the number of boxes and halve precision;
+\item the gradient relief is worse than the distance relief (0.35), as cytoplasm boundaries inside clumps are faint;
+\item seeding with detected nuclei instead of distance peaks lowers AP50 to 0.25. Unannotated inflammatory
+      cells and the nuclei of neighbouring cells create extra seeds that over-split cells;
+\item the closing step is the only one that does not help: removing it changes AP50 by $+0.01$.
+\end{itemize}
+On the test set, the tuned detector reaches AP50 0.438 (AP50--95 0.205, precision 0.53, recall 0.63, F1 0.58)
+at 0.75\,s per image on a CPU, against AP50 0.239 for the same pipeline on raw images.
 
 \subsection{Classical versus deep detectors}
 \inputtable{main_results}

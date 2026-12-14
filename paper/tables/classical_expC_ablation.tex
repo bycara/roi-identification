@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Ablation of the tuned classical detector (validation).}
+\label{tab:classical_expC}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrr}
+\toprule
+variant & AP50 & AP50-95 & precision & recall & F1 & boxes/img \\
+\midrule
+full pipeline & 0.437 & 0.212 & 0.553 & 0.608 & 0.579 & 59.074 \\
+no preprocessing (raw image) & 0.192 & 0.087 & 0.486 & 0.287 & 0.361 & 31.735 \\
+colour instead of grey-level foreground & 0.433 & 0.206 & 0.548 & 0.603 & 0.574 & 59.044 \\
+no morphological closing & 0.448 & 0.217 & 0.554 & 0.619 & 0.585 & 60.044 \\
+gradient instead of distance relief & 0.353 & 0.184 & 0.515 & 0.476 & 0.495 & 49.721 \\
+nucleus seeds instead of distance peaks & 0.246 & 0.117 & 0.419 & 0.478 & 0.446 & 61.368 \\
+no watershed split (one box per blob) & 0.234 & 0.126 & 0.488 & 0.292 & 0.366 & 32.132 \\
+no size filter & 0.213 & 0.088 & 0.327 & 0.610 & 0.426 & 100.250 \\
+\bottomrule
+\end{tabular}}
+\end{table}
