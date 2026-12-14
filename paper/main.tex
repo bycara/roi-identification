@@ -197,7 +197,7 @@ complete tuned classical detector.
 \caption{The tuned classical detector, selected on validation (Stage A: steps 1--2; Stage B: steps 3--4).}
 \label{tab:classical_final}
 \footnotesize
-\begin{tabular}{@{}lp{0.62\linewidth}@{}}
+\begin{tabular}{@{}p{0.30\linewidth}p{0.64\linewidth}@{}}
 \toprule
 Step & Setting \\
 \midrule
@@ -208,9 +208,8 @@ Step & Setting \\
 5. Size filter & keep regions of 300--20{,}000\,px \\
 6. Output & bounding box of each region, score = solidity \\
 \midrule
-Validation AP50, after Stage A (default watershed) & 0.420 \\
-Validation AP50, after Stage B (final) & 0.437 \\
-Test AP50 (207 unseen images) & 0.438 \\
+Validation AP50 & 0.420 after Stage A (default watershed); 0.437 after Stage B (final) \\
+Test AP50 & 0.438 (207 unseen images) \\
 \bottomrule
 \end{tabular}
 \end{table}
