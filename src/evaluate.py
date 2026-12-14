@@ -118,38 +118,75 @@ def _subset_gt(gt, image_ids):
     return c, remap
 
 
-def bootstrap_map(pred_sets: dict[str, dict], gt, n: int = 200, seed: int = 0, metric: str = "mAP50") -> dict:
-    """Paired image-level bootstrap of COCO mAP for several methods on the same test images.
+def _match_image(boxes, scores, gt_boxes, iou_thr=0.5, max_dets=300):
+    """COCO-style greedy matching for one image and one class: returns (scores, tp flags)."""
+    order = np.argsort(-np.asarray(scores), kind="mergesort")[:max_dets]
+    boxes, scores = np.asarray(boxes).reshape(-1, 4)[order], np.asarray(scores)[order]
+    tp = np.zeros(len(boxes), bool)
+    if len(gt_boxes) and len(boxes):
+        ious = box_iou(boxes, gt_boxes)
+        used = np.zeros(len(gt_boxes), bool)
+        for k in range(len(boxes)):
+            cand = np.where(used, -1.0, ious[k])
+            j = int(np.argmax(cand))
+            if cand[j] >= iou_thr:
+                used[j] = True; tp[k] = True
+    return scores, tp
 
-    Returns {method: np.array of n bootstrap values}. Using the same resampled image sets for
-    every method makes differences between methods paired.
+
+def _ap_101(scores, tp, n_gt):
+    """Area under the 101-point interpolated precision-recall curve (COCO definition)."""
+    if n_gt == 0:
+        return float("nan")
+    order = np.argsort(-scores, kind="mergesort")
+    tp = tp[order]
+    ctp, cfp = np.cumsum(tp), np.cumsum(~tp)
+    rec = ctp / n_gt
+    prec = ctp / np.maximum(ctp + cfp, 1e-9)
+    prec = np.maximum.accumulate(prec[::-1])[::-1] if len(prec) else prec
+    q = np.zeros(101)
+    idx = np.searchsorted(rec, np.linspace(0, 1, 101), side="left")
+    ok = idx < len(prec)
+    q[ok] = prec[idx[ok]]
+    return float(q.mean())
+
+
+def per_image_matches(preds: dict, gt, iou_thr: float = 0.5, max_dets: int = 300) -> dict:
+    """{image stem: (scores, tp flags, number of GT boxes)} for the single 'cell' class."""
+    out = {}
+    for im in gt.dataset["images"]:
+        stem = Path(im["file_name"]).stem
+        g = np.array([[x, y, x + w, y + h] for x, y, w, h in (a["bbox"] for a in gt.imgToAnns[im["id"]])]).reshape(-1, 4)
+        p = preds.get(stem, {"boxes": np.zeros((0, 4)), "scores": np.zeros(0)})
+        sc, tp = _match_image(p["boxes"], p["scores"], g, iou_thr, max_dets)
+        out[stem] = (sc, tp, len(g))
+    return out
+
+
+def ap50_from_matches(matches: dict, stems) -> float:
+    sc = np.concatenate([matches[s][0] for s in stems]) if len(stems) else np.zeros(0)
+    tp = np.concatenate([matches[s][1] for s in stems]) if len(stems) else np.zeros(0, bool)
+    return _ap_101(sc, tp, sum(matches[s][2] for s in stems))
+
+
+def bootstrap_map(pred_sets: dict[str, dict], gt, n: int = 1000, seed: int = 0, metric: str = "mAP50") -> dict:
+    """Paired image-level bootstrap of AP50 for several methods on the same test images.
+
+    Detections are matched to ground truth once per image (COCO rules: greedy by score, IoU >= 0.5,
+    at most 300 detections per image); each bootstrap sample then only recomputes the
+    101-point interpolated AP from the pooled matches, which makes thousands of resamples cheap.
+    The same resampled image sets are used for every method, so differences are paired.
     """
-    from pycocotools.cocoeval import COCOeval
-
+    if metric != "mAP50":
+        raise ValueError("bootstrap is implemented for AP50 only")
     rng = np.random.default_rng(seed)
-    ids = [im["id"] for im in gt.dataset["images"]]
-    id_to_stem = {im["id"]: Path(im["file_name"]).stem for im in gt.dataset["images"]}
-    out = {k: [] for k in pred_sets}
-    idx = {"mAP50-95": 0, "mAP50": 1, "mAP75": 2}[metric]
-    for _ in range(n):
-        sample = list(rng.choice(ids, size=len(ids), replace=True))
-        sub, remap = _subset_gt(gt, sample)
-        for name, preds in pred_sets.items():
-            dets = []
-            for old, new in remap:
-                p = preds.get(id_to_stem[old])
-                if p is None:
-                    continue
-                for (x1, y1, x2, y2), s, c in zip(np.asarray(p["boxes"]).reshape(-1, 4), p["scores"], p["labels"]):
-                    dets.append({"image_id": new, "category_id": int(c) + 1,
-                                 "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)], "score": float(s)})
-            if not dets:
-                out[name].append(0.0); continue
-            with contextlib.redirect_stdout(io.StringIO()):
-                e = COCOeval(sub, sub.loadRes(dets), "bbox"); e.params.maxDets = [10, 100, 300]
-                e.evaluate(); e.accumulate(); e.summarize()
-            out[name].append(e.stats[idx])
-    return {k: np.asarray(v) for k, v in out.items()}
+    stems = [Path(im["file_name"]).stem for im in gt.dataset["images"]]
+    matches = {k: per_image_matches(p, gt) for k, p in pred_sets.items()}
+    samples = [rng.choice(len(stems), size=len(stems), replace=True) for _ in range(n)]
+    out = {}
+    for k, m in matches.items():
+        out[k] = np.array([ap50_from_matches(m, [stems[i] for i in idx]) for idx in samples])
+    return out
 
 
 def load_preds(path: str | Path) -> dict:
