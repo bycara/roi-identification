@@ -271,3 +271,28 @@ def dataset_stats(anns: list[Annotation]):
             rows.append({"image": a.image_path.stem, "class": CLASSES[c], "w": x2 - x1, "h": y2 - y1,
                          "area": (x2 - x1) * (y2 - y1)})
     return pd.DataFrame(rows)
+
+
+def ensure_dataset(data_dir: str | Path, local_zip: str | Path | None = None,
+                   variants=("raw", "clahe", "bilateral+clahe", "hematoxylin"), max_side: int = 1024,
+                   seed: int = 10) -> Path:
+    """Make sure the YOLO/COCO exports from notebook 01 exist (recreate them if not).
+
+    Lets notebooks 02-04 run in a fresh Kaggle session without rerunning notebook 01 by hand.
+    """
+    from . import preprocess as pp
+
+    data_dir = Path(data_dir)
+    missing = [v for v in variants if not (data_dir / "yolo" / v / "data.yaml").exists()]
+    if not missing:
+        return data_dir
+    download_ccedd(data_dir, local_zip=local_zip)
+    pairs = find_pairs(data_dir / "raw")
+    anns = [parse_labelme(i, j) for i, j in pairs]
+    split = ccedd_split(len(anns), seed=seed)
+    for v in missing:
+        out = data_dir / "yolo" / v
+        print(f"exporting {v} ...")
+        export_yolo(anns, split, out, max_side=max_side, transform=pp.PIPELINES[v])
+        export_coco(anns, split, out / "coco", max_side=max_side)
+    return data_dir
