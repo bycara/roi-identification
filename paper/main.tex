@@ -77,13 +77,21 @@ with contour annotations, and proposed local label point correction (LLPC) for e
 its images, contours and split for a detection task.
 
 \section{Data}
-CCEDD contains Pap smear images of $2048\times1536$ pixels. Each cytoplasm and nucleus outline is stored as a
-polygon. We convert every polygon to its axis-aligned bounding box and assign the class \emph{cell} or
-\emph{nucleus}. We reproduce the 6:1:3 train/validation/test split of the LLPC code (seed 10).
-For training efficiency, images are downscaled to a 1024-pixel long side. \todo{Fill in from
-\texttt{dataset\_summary.csv}: number of images per split, boxes per image, median box sizes.}
+CCEDD contains 686 Pap smear images of $2048\times1536$ pixels. Each cytoplasm (label \texttt{cell}) and
+nucleus (label \texttt{kernel}) outline is stored as a polygon. We convert every polygon to its axis-aligned
+bounding box, which gives 34{,}321 cell and 34{,}150 nucleus boxes, about 50 of each per image. We
+reproduce the 6:1:3 train/validation/test split of the LLPC code (seed 10), giving 411, 68 and 207 images.
+For training efficiency, images are downscaled to a 1024-pixel long side ($1024\times768$).
+
+Two properties of the data shape the task (Fig.~\ref{fig:stats}). First, the objects differ greatly in
+size. The median cell box is $140\times139$ pixels at full resolution, while the median nucleus box is only
+$23\times23$ pixels, about 11--12 pixels after downscaling. Nucleus detection is therefore a
+small-object problem. Second, the cells overlap heavily, and not every object in an image is annotated
+(Fig.~\ref{fig:gt}). Inflammatory cells and some isolated squamous cells carry no box, so detections on them
+count as false positives for every method.
 
 \figfile{fig_gt_examples.png}{Examples of ground-truth boxes derived from CCEDD contours (green: cell, red: nucleus).}{fig:gt}
+\figfile{fig_dataset_stats.png}{Box size (square root of area) and number of objects per image for each class.}{fig:stats}
 
 \section{Methods}
 \subsection{Classical preprocessing}
@@ -130,9 +138,23 @@ Every method uses the same resampled image sets, which makes the differences pai
 \subsection{Effect of preprocessing on image measures}
 \inputtable{preprocessing_quality}
 \figfile{fig_preprocessing_gallery.png}{The same crop under each preprocessing pipeline.}{fig:gallery}
-\todo{Describe which pipelines increase nucleus/cytoplasm separability and which amplify noise.}
+Table~\ref{tab:quality} and Fig.~\ref{fig:gallery} summarise the effect of preprocessing before any
+detection is attempted. All CLAHE-based pipelines raise RMS contrast from 0.12 to 0.16--0.17 and entropy
+from 5.8 to about 6.6 bits. They also raise the Fisher separability of cells from the background, from
+1.27 to 1.43--1.47, with bilateral filtering followed by CLAHE the highest. Separability of nuclei from
+cytoplasm barely changes (1.61 vs.\ 1.63--1.66), since nuclei are already the darkest structures in the image.
+The denoising steps lower the Laplacian variance compared with CLAHE alone, from 794 to 764 (bilateral) and
+734 (non-local means). This shows they remove some of the high-frequency noise that CLAHE amplifies. Gray-world
+colour constancy has the opposite effect (844).
 
-\subsection{Classical detector}
+The haematoxylin channel from colour deconvolution performs worst. Nucleus/cytoplasm separability drops to
+1.05 and cell/background separability to 0.67, while the Laplacian variance nearly doubles. The standard
+H\&E stain vectors of Ruifrok and Johnston~\cite{ruifrok2001} do not match the Papanicolaou stain. Its cyan
+(light green SF) cytoplasm is partly assigned to the haematoxylin channel, so nuclei lose their distinctness
+and the channel becomes noisier. Section~\ref{sec:classical} and~\ref{sec:prepdeep} test whether these image-level
+differences carry over to detection accuracy. \todo{check this claim against the detection results.}
+
+\subsection{Classical detector}\label{sec:classical}
 \inputtable{classical_expA_preproc_threshold}
 \inputtable{classical_expC_ablation}
 \todo{Best preprocessing + threshold; which step matters most in the ablation; why cells (overlap) are harder than nuclei.}
@@ -142,7 +164,7 @@ Every method uses the same resampled image sets, which makes the differences pai
 \inputtable{bootstrap_ci}
 \todo{Compare families: accuracy, speed, parameters. Is the classical--deep gap larger for cells than for nuclei?}
 
-\subsection{Does classical preprocessing help deep detectors?}
+\subsection{Does classical preprocessing help deep detectors?}\label{sec:prepdeep}
 \inputtable{paired_preprocessing}
 \figfile{fig_deep_preprocessing_ablation.png}{Test mAP50 of each detector on raw and preprocessed inputs.}{fig:ablation}
 \todo{Report deltas with CIs and p-values; interpret (e.g.\ learned detectors absorb contrast changes; stain channel loses colour cues).}

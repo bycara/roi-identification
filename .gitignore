@@ -14,3 +14,8 @@ paper/*.out
 paper/*.fls
 paper/*.fdb_latexmk
 paper/*.synctex.gz
+# figures that show CCEDD images: keep out of the public repo (dataset terms forbid redistribution)
+paper/figures/fig_gt_examples.png
+paper/figures/fig_preprocessing_gallery.png
+paper/figures/fig_classical_examples.png
+paper/main.pdf
