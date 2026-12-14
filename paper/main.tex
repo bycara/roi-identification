@@ -154,8 +154,13 @@ remove some of the high-frequency noise that CLAHE amplifies.
 
 The haematoxylin channel performs worst: cell/background separability falls to 0.67 and the Laplacian
 variance nearly doubles. The standard H\&E stain vectors~\cite{ruifrok2001} do not match the Papanicolaou
-stain, so the channel mostly loses the cytoplasm. \todo{Add the colour-distance separability column once
-notebook 01 has been rerun.}
+stain, so the channel mostly loses the cytoplasm.
+
+The colour-distance feature separates cells from the background slightly better than grey level on raw
+images (1.33 vs.\ 1.27). After CLAHE the two features are equally separable (1.42--1.47 for both), because
+CLAHE stretches the lightness differences that the colour feature already captures. All differences between
+the CLAHE variants are well within one standard deviation across images (about 0.4), so at the level of image
+statistics the choice of denoising or colour constancy matters much less than whether CLAHE is applied at all.
 
 \subsection{Classical detector}\label{sec:classical}
 \inputtable{classical_expA_preproc_foreground}
