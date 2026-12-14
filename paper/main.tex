@@ -208,8 +208,9 @@ Step & Setting \\
 5. Size filter & keep regions of 300--20{,}000\,px \\
 6. Output & bounding box of each region, score = solidity \\
 \midrule
-Validation AP50 & 0.437 (Stage A best: 0.420) \\
-Test AP50 & 0.438 \\
+Validation AP50, after Stage A (default watershed) & 0.420 \\
+Validation AP50, after Stage B (final) & 0.437 \\
+Test AP50 (207 unseen images) & 0.438 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -225,7 +226,9 @@ The ablation (Table~\ref{tab:classical_expC}) starts from the tuned detector and
       cells and the nuclei of neighbouring cells create extra seeds that over-split cells;
 \item the closing step is the only one that does not help: removing it changes AP50 by $+0.01$.
 \end{itemize}
-On the test set, the tuned detector reaches AP50 0.438 (AP50--95 0.205, precision 0.53, recall 0.63, F1 0.58)
+The test score is almost identical to the final validation score (0.438 vs.\ 0.437). This
+indicates that selecting among 60 configurations on 68 validation images did not overfit noticeably. On the
+test set, the tuned detector reaches AP50 0.438 (AP50--95 0.205, precision 0.53, recall 0.63, F1 0.58)
 at 0.75\,s per image on a CPU, against AP50 0.239 for the same pipeline on raw images.
 
 \subsection{Classical versus deep detectors}
