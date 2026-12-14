@@ -129,7 +129,14 @@ seed type (distance-transform maxima or detected nuclei), relief (negated distan
 gradient), minimum seed spacing (15, 20 or 30\,px) and closing radius (3 or 5\,px). Both stages rank by AP50.
 The winner of Stage B is called the \emph{tuned classical detector}. It is the reference for the ablation
 (Table~\ref{tab:classical_expC}) and is the only classical configuration evaluated on the test set.
-The candidate settings were chosen beforehand on 20 validation images.
+The candidate values were fixed before the search, from the data and from a pilot on 20 validation
+images. The seed spacing brackets the typical cell radius: the median cell is about 70\,px wide at our
+scale, so 15--30\,px spans roughly half a radius to one radius. The two relief and seed types are the
+standard choices for marker-controlled watershed~\cite{vincent1991watershed}: nuclei are the natural
+one-per-cell markers, and distance maxima are the shape-based alternative. The closing radii are small compared
+with a cell, so they can bridge gaps inside the cytoplasm without merging neighbours. Parameters with a direct
+physical meaning were fixed rather than tuned: the size filter (300--20{,}000\,px, covering the cell size
+distribution in Fig.~\ref{fig:stats}) and the smoothing scale ($\sigma=2$\,px).
 
 \subsection{Deep detectors}
 \begin{itemize}
